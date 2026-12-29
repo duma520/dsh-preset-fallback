@@ -1,0 +1,15 @@
+- insert:
+    - id: preset-fallback
+      name: '@duma520/dsh-preset-fallback'
+      config:
+        enabled: true
+        settleMs: 4000
+        rules:
+          - target: ops-ptc
+            sources:
+              - ptc
+              - standard
+          - target: dsh-ops-ptc
+            sources:
+              - ptc
+              - standard

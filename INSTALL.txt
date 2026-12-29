@@ -1,0 +1,78 @@
+dsh-preset-fallback v1.1.0 安装速查（Windows）
+================================================
+
+作用：当某个 agent preset（如 ops-ptc）因为插件没加载而消失时，注册一个同 id 的
+      降级占位（借用来源预设 ptc 的 plugins 工具面），让记着它的老会话照样能打开。
+
+一、三步安装
+------------
+1. 解压
+   下载 Release 资产 dsh-preset-fallback-v1.1.0.zip，解压后把 dsh-preset-fallback-v1.1.0/
+   放到一个固定目录（下文称 <插件目录>，例如 %USERPROFILE%\dsh-plugins\dsh-preset-fallback）。
+
+2. 登记 desktop profile
+   (a) 编辑 %USERPROFILE%\.dsh\profiles\desktop\package.json：
+       - 在 dependencies 里加：
+           "@duma520/dsh-preset-fallback": "link:<插件目录>"
+       - 在 dsh.profile.bundles 里加（必须排在所有可能注册你要兜底预设的插件之后，例如 dsh-ops 之后）：
+           "@duma520/dsh-preset-fallback"
+   (b) 在 PowerShell 里建 junction：
+       New-Item -ItemType Junction `
+         -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\@duma520\dsh-preset-fallback" `
+         -Target "<插件目录>"
+
+3. 重启 DSH
+   预设注册发生在启动阶段，改完必须重启桌面端。
+   重启后默认等 4 秒（settleMs=4000）对账：规则里的 target 预设缺席、且来源预设（ptc / standard）
+   在册时，自动注册「ops-ptc · 降级占位（工具面同 ptc）」。真插件之后修好/热重载会自动让位。
+
+二、快速上手（配置项）
+----------------------
+默认配置见 cordis.patch.yml：
+  enabled: true
+  settleMs: 4000
+  rules:
+    - target: ops-ptc      sources: [ptc, standard]
+    - target: dsh-ops-ptc  sources: [ptc, standard]
+
+- enabled：总开关；关掉会把已挂的占位全部撤销。
+- settleMs：启动后等多久才动手（毫秒）；别设 0（会抢在真插件前面注册，反而永久挡住真预设）。
+- rules：降级规则列表；target 要兜底的预设 id，sources 按优先级借用的预设列表（取第一个在册的）。
+- 三个字段都是 volatile，改完由宿主即时生效、不重启插件；可随时加自己的 target/sources 规则。
+
+三、怎么确认生效
+----------------
+- 宿主插件管理里 include:preset-fallback 的 fiberPhase 应为 active。
+- 日志器名 preset-fallback：
+    warn：预设 <id> 缺席，已用 <来源> 的工具面顶上（占位名会标明「降级占位」）……
+    info：预设 <id> 已由真正的提供者注册，撤销占位。
+    warn：预设 <id> 在册但挂载失败，无法顶替（同 id 已被占用）：<diagnostic 原文>
+- 占位期间 ops_* 系列工具不可用（工具面是来源预设的），这是「能干活」与「完整功能」的取舍。
+- 真插件恢复后：热重载由让位钩子自动上位；重启后真预设在启动阶段先注册，同样自动回到真工具面，无需手工清理。
+
+四、排错速查（详见 避坑指南.md 与 README.md「排错手册」）
+--------------------------------------------------------
+- 重启后会话仍报 Unknown agent preset: <id>
+  → 插件没加载（查 fiberPhase 是否 active），或还在等宽限期（等超过 4 秒），或来源预设也不在册。
+- 日志 register-failed: Duplicate agent preset:<id>
+  → 占位抢在真插件前面；把本插件在 bundles 里再往后挪，或调大 settleMs。
+- 报 agent-preset/invalid 而不是 not-found
+  → 占位挂载失败已被自动撤销；看 warn 里的 mount-broken 原因（通常是来源预设自己也起不来）。
+- 外部 node 报 Cannot find module '@deepseek-ai/schemastery'
+  → 正常现象：宿主自己解析；跑测试时需当前用户 profile 下已装 schemastery（测试经 junction 借用）。
+- present-broken
+  → 真预设在册但挂载失败，同 id 被真插件占着，本插件只告警不顶替，需要修提供者插件。
+
+五、边界（它不做什么）
+----------------------
+- 不修插件本身；不改会话数据（会话里 agentPreset 保持原样）；不删别人的注册；不接管默认预设（只处理 rules 点名的 id）。
+- 不写任何凭据、不联网；只读写宿主内存里的预设注册表，不落盘状态。
+
+六、卸载
+--------
+从 profile 的 package.json 删掉 dependencies 与 dsh.profile.bundles 里的本插件条目；
+删掉 %USERPROFILE%\.dsh\profiles\desktop\node_modules\@duma520\dsh-preset-fallback junction 与插件目录；
+重启 DSH。内存里的占位注册随进程消失。
+
+许可：MIT（见 LICENSE）
+仓库：https://github.com/duma520/dsh-preset-fallback

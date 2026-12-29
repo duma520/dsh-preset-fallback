@@ -1,0 +1,12 @@
+# 依赖目录（本插件零构建，正常不进仓库）
+node_modules/
+
+# 运行期日志
+*.log
+
+# 历史备份（只保留在本地/仓库外，不打进 Release zip）
+version/
+
+# 系统文件
+.DS_Store
+Thumbs.db
